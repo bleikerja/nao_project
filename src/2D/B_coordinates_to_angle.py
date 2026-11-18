@@ -48,6 +48,9 @@ def clamp_angles_to_limits(frame, limits):
 
 
 def change_angles_for_nao(row, limits):
+    if row["RElbowRoll"] < -0.1 and row["RShoulderRoll"] < -math.pi / 4:
+        row["RElbowRoll"] *= -1
+        row["RShoulderRoll"] = min(row["RShoulderRoll"], -1.3266)
     if row["RShoulderRoll"] < -1.3265:
         row["RShoulderPitch"] = -math.pi / 2
         row["RShoulderRoll"] = -math.pi / 2 - (row["RShoulderRoll"] + 1.3265)
@@ -57,6 +60,9 @@ def change_angles_for_nao(row, limits):
         row["RShoulderRoll"] = min(row["RShoulderRoll"], -MIN_SHOULDER_ROLL)
         row["RElbowRoll"] = min(row["RElbowRoll"], max_safe_bend(-row["RShoulderRoll"]))
 
+    if row["LElbowRoll"] > 0.1 and row["LShoulderRoll"] > math.pi / 4:
+        row["LElbowRoll"] *= -1
+        row["LShoulderRoll"] = max(row["LShoulderRoll"], 1.3266)
     if row["LShoulderRoll"] > 1.3265:
         row["LShoulderPitch"] = -math.pi / 2
         row["LShoulderRoll"] = math.pi / 2 - (row["LShoulderRoll"] - 1.3265)
@@ -83,7 +89,7 @@ def coordinates_to_angle():
                 if len(points) == 2:
                     angle = calculate_angle2(*points)
                 else:
-                    angle = calculate_angle3(*points, negate=key.startswith("L"))
+                    angle = calculate_angle3(*points, negate=key.startswith("R"))
 
                 angles_row[key] = angle
             change_angles_for_nao(angles_row, limits)
