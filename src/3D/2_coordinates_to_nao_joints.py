@@ -133,13 +133,16 @@ def unit(vector, fallback):
     return vector / length
 
 
-def interpolate(data):
+def interpolate(data, landmark_name):
     data = np.asarray(data, dtype=float).copy()
     idx = np.arange(len(data))
+    axis_names = ["X", "Y", "Z"]
     for axis in range(3):
         valid = np.isfinite(data[:, axis])
         if not np.any(valid):
-            raise RuntimeError('Keine gueltigen Werte fuer Landmark-Achse vorhanden.')
+            print( "WARNUNG: " f"{landmark_name}_{axis_names[axis]} Achse komplett leer.")
+            data[:, axis] = 0.0
+            continue
         data[:, axis] = np.interp(idx, idx[valid], data[valid, axis])
     return data
 
@@ -336,7 +339,7 @@ def main():
             if not np.isfinite(visibility(row, name)) or visibility(row, name) < MIN_VISIBILITY:
                 p[:] = np.nan
             values.append(p)
-        series[name] = smooth(interpolate(values), SMOOTHING_ALPHA)
+        series[name] = smooth(interpolate(values, name), SMOOTHING_ALPHA)
 
     output_joints = list(ARM_JOINTS)
     if USE_HEAD:

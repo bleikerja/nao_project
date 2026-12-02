@@ -28,8 +28,8 @@ from naoqi import ALProxy
 # ============================================================
 # KONFIGURATION
 # ============================================================
-IP = "127.0.0.1"
-PORT = 9559
+IP = os.environ.get("NAO_IP", "127.0.0.1")
+PORT = int(os.environ.get("NAO_PORT", "9559"))
 
 FRAME_TORSO = 0
 AXIS_MASK_POSITION = 7  # X, Y, Z

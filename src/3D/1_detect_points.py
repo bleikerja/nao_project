@@ -18,6 +18,8 @@ Ausgabe:
 
 import csv
 
+import os
+
 import time
 
 from pathlib import Path
@@ -38,19 +40,10 @@ from mediapipe.tasks.python import vision
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
-VIDEO_PATH = (
-
-    SCRIPT_DIR
-
-    / ".."
-
-    / ".."
-
-    / "example-data"
-
-    / "downloaded_video_2_hell.avi"
-
-).resolve()
+VIDEO_PATH = Path(os.environ.get(
+    "NAO_VIDEO_PATH",
+    str(SCRIPT_DIR / ".." / ".." / "example-data" / "downloaded_video_3_hell.avi")
+)).resolve()
 
 OUTPUT_FILE = (
 
