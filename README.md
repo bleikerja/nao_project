@@ -30,11 +30,11 @@ Die Verarbeitung sollte auf einem PC erfolgen. Der NAO liefert das Video und erh
 
 `src/nao-video-record.py` steuert den vollständigen Ablauf. Auf dem Computer, der mit dem Roboter verbunden ist, benötigt der Start-Interpreter Python 2.7 mit NAOqi und Paramiko. Für die Videoanalyse wird zusätzlich Python 3 mit `mediapipe`, `opencv-python` und `numpy` benötigt. Das Pose-Modell muss unter `models/pose_landmarker_full.task` liegen.
 
-In PowerShell aus dem Projektverzeichnis starten (Adressen und Zugangsdaten bei Bedarf anpassen):
+Die Aufnahme-NAO-Adresse wird in `src/nao-video-record.py` bei `ROBOT_IP` und `PORT` eingetragen. Die Playback-NAOs werden als Liste `PLAYBACK_ROBOT_IPS` in `src/3D/3_nao_make_moves.py` eingetragen; jede Adresse in dieser Liste erhält dieselbe Bewegung.
+
+In PowerShell aus dem Projektverzeichnis starten (Zugangsdaten bei Bedarf anpassen):
 
 ```powershell
-$env:NAO_IP = "192.168.200.74"
-$env:NAO_PORT = "9559"
 $env:NAO_SSH_PORT = "22"
 $env:NAO_USER = "nao"
 $env:NAO_PASSWORD = "your robot password"

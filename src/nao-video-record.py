@@ -18,8 +18,8 @@ GENERATED_DIR = os.path.join(PROJECT_DIR, "generated")
 THREED_DIR = os.path.join(SCRIPT_DIR, "3D")
 REMOTE_RECORDING_DIR = "/home/nao/recordings"
 
-ROBOT_IP = os.environ.get("NAO_IP", "192.168.200.74")
-PORT = int(os.environ.get("NAO_PORT", "9559"))
+ROBOT_IP = "192.168.200.74"
+PORT = 9559
 SSH_PORT = int(os.environ.get("NAO_SSH_PORT", "22"))
 ROBOT_USER = os.environ.get("NAO_USER", "nao")
 ROBOT_PASS = os.environ.get("NAO_PASSWORD", "nao")
@@ -238,11 +238,8 @@ def run_processing(video_path):
 
 def run_playback(tts):
     player = os.path.join(THREED_DIR, "3_nao_make_moves.py")
-    environment = os.environ.copy()
-    environment["NAO_IP"] = ROBOT_IP
-    environment["NAO_PORT"] = str(PORT)
     process = subprocess.Popen(
-        [sys.executable, player], stdin=subprocess.PIPE, env=environment
+        [sys.executable, player], stdin=subprocess.PIPE
     )
     unused_output, unused_error = process.communicate("ja\n")
     if process.returncode != 0:

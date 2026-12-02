@@ -22,14 +22,15 @@ import csv
 import math
 import os
 import sys
+import threading
 import time
 from naoqi import ALProxy
 
 # ============================================================
 # KONFIGURATION
 # ============================================================
-IP = os.environ.get("NAO_IP", "127.0.0.1")
-PORT = int(os.environ.get("NAO_PORT", "9559"))
+PLAYBACK_ROBOT_IPS = ["192.168.200.74"]
+PORT = 9559
 
 FRAME_TORSO = 0
 AXIS_MASK_POSITION = 7  # X, Y, Z
@@ -252,41 +253,75 @@ def main():
         print("Bewegung abgebrochen.")
         return
 
-    motion = ALProxy("ALMotion", IP, PORT)
-    posture = ALProxy("ALRobotPosture", IP, PORT)
+    if not PLAYBACK_ROBOT_IPS:
+        raise RuntimeError("Es muss mindestens eine Playback-NAO-IP konfiguriert sein.")
+    if len(set(PLAYBACK_ROBOT_IPS)) != len(PLAYBACK_ROBOT_IPS):
+        raise RuntimeError("Die Playback-NAO-IP-Liste enthaelt doppelte Eintraege.")
 
-    motion.wakeUp()
-    motion.setStiffnesses("Arms", ARM_STIFFNESS)
-    time.sleep(STIFFNESS_RAMP_SECONDS)
-
+    robots = []
     try:
-        if not posture.goToPosture("StandInit", 0.5):
-            raise RuntimeError("StandInit konnte nicht erreicht werden.")
+        for robot_ip in PLAYBACK_ROBOT_IPS:
+            motion = ALProxy("ALMotion", robot_ip, PORT)
+            posture = ALProxy("ALRobotPosture", robot_ip, PORT)
+            motion.wakeUp()
+            motion.setStiffnesses("Arms", ARM_STIFFNESS)
+            robots.append((robot_ip, motion, posture))
 
-        motion.setCollisionProtectionEnabled("Arms", USE_COLLISION_PROTECTION)
-        motion.wbEnable(False)
+        time.sleep(STIFFNESS_RAMP_SECONDS)
 
-        print("Starte Bewegung...")
-        if mode == "joints":
-            # isAbsolute=True: CSV enthaelt absolute NAO-Gelenkwinkel in Radiant.
-            motion.angleInterpolation(joints, angle_lists, time_lists, True)
-        else:
-            motion.positionInterpolations(
-                effectors,
-                FRAME_TORSO,
-                paths,
-                masks,
-                time_lists
-            )
+        for robot_ip, motion, posture in robots:
+            if not posture.goToPosture("StandInit", 0.5):
+                raise RuntimeError(
+                    "StandInit konnte auf {0} nicht erreicht werden.".format(robot_ip)
+                )
+            motion.setCollisionProtectionEnabled("Arms", USE_COLLISION_PROTECTION)
+            motion.wbEnable(False)
 
-        print("Bewegung beendet.")
+        start_gate = threading.Event()
+        failures = []
 
-        if RETURN_TO_STAND_INIT:
-            posture.goToPosture("StandInit", 0.35)
+        def play_on_robot(robot):
+            robot_ip, motion, posture = robot
+            start_gate.wait()
+            try:
+                if mode == "joints":
+                    # isAbsolute=True: CSV enthaelt absolute NAO-Gelenkwinkel in Radiant.
+                    motion.angleInterpolation(joints, angle_lists, time_lists, True)
+                else:
+                    motion.positionInterpolations(
+                        effectors,
+                        FRAME_TORSO,
+                        paths,
+                        masks,
+                        time_lists
+                    )
+
+                if RETURN_TO_STAND_INIT:
+                    posture.goToPosture("StandInit", 0.35)
+            except Exception as error:
+                failures.append((robot_ip, str(error)))
+
+        threads = [
+            threading.Thread(target=play_on_robot, args=(robot,))
+            for robot in robots
+        ]
+        for thread in threads:
+            thread.start()
+        start_gate.set()
+        for thread in threads:
+            thread.join()
+
+        if failures:
+            raise RuntimeError("Playback fehlgeschlagen: {0}".format(failures))
+        print("Bewegung auf allen NAOs beendet.")
     finally:
-        motion.wbEnable(False)
-        if RELAX_ARMS_AFTERWARDS:
-            motion.setStiffnesses("Arms", 0.0)
+        for robot_ip, motion, posture in robots:
+            try:
+                motion.wbEnable(False)
+                if RELAX_ARMS_AFTERWARDS:
+                    motion.setStiffnesses("Arms", 0.0)
+            except Exception as error:
+                print("Aufraeumen auf {0} fehlgeschlagen: {1}".format(robot_ip, error))
 
 
 if __name__ == "__main__":

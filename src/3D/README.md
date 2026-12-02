@@ -22,11 +22,9 @@ cd src/3D
 python 2_coordinates_to_nao_joints.py
 ```
 
-Ausführung mit Python 2.7/NAOqi:
+Ausführung mit Python 2.7/NAOqi. Tragen Sie vor dem Start alle Playback-NAOs in `PLAYBACK_ROBOT_IPS` in `3_nao_make_moves.py` ein; Port und IP-Adressen werden nicht aus Umgebungsvariablen gelesen:
 
 ```bash
-set NAO_IP=192.168.200.74
-set NAO_PORT=9559
 python 3_nao_make_moves.py
 ```
 
