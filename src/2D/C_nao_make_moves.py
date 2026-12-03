@@ -8,7 +8,7 @@ import threading
 from naoqi import ALProxy  # Benötigt die NAOqi SDK (Python 2.7 Umgebung)
 
 # Playback-NAOs: dieselben Winkel werden parallel an alle Adressen gesendet.
-PLAYBACK_ROBOT_IPS = ["127.0.0.1"]
+PLAYBACK_ROBOT_IPS = ["192.168.200.62", "192.168.200.59", "192.168.200.66"]
 PORT = 9559
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
@@ -17,6 +17,7 @@ ANGLE_FILE = os.path.join(PROJECT_DIR, "generated", "nao_angles.csv")
 # --- Timing ---
 FRAME_DURATION = 0.1    # Sekunden pro Frame
 START_DELAY = 1.0       # Zeit, um von StandInit in den ersten Frame zu fahren
+PLAYBACK_SPEED = 0.5    # 0.5 = halb so schnell wie die Originalbewegung
 MAX_SPEED = 3.0         # rad/s, maximale Geschwindigkeit pro Gelenk
 
 JOINT_NAMES = ["ShoulderPitch", "ShoulderRoll", "ElbowRoll"]
@@ -67,38 +68,59 @@ def make_moves(robot_ips=None):
     if not source_frames:
         raise RuntimeError("Die Winkeldatei enthält keine Bewegungs-Frames.")
 
-    times = [START_DELAY + i * FRAME_DURATION for i in range(len(source_frames))]
+    frame_times = [START_DELAY + i * FRAME_DURATION for i in range(len(source_frames))]
+    times = [frame_time / PLAYBACK_SPEED for frame_time in frame_times]
     robots = []
+    preparation_failures = []
     try:
-        for robot_ip in robot_ips:
-            motion_proxy = ALProxy("ALMotion", robot_ip, PORT)
-            bg_movement = ALProxy("ALBackgroundMovement", robot_ip, PORT)
-            posture = ALProxy("ALRobotPosture", robot_ip, PORT)
-            robot = {
-                "ip": robot_ip,
-                "motion": motion_proxy,
-                "background": bg_movement,
-            }
-            robots.append(robot)
+        def prepare_robot(robot_ip):
+            try:
+                motion_proxy = ALProxy("ALMotion", robot_ip, PORT)
+                bg_movement = ALProxy("ALBackgroundMovement", robot_ip, PORT)
+                posture = ALProxy("ALRobotPosture", robot_ip, PORT)
+                robot = {
+                    "ip": robot_ip,
+                    "motion": motion_proxy,
+                    "background": bg_movement,
+                }
+                robots.append(robot)
 
-            bg_movement.setEnabled(False)
-            if not posture.goToPosture("StandInit", 1.0):
-                raise RuntimeError("StandInit konnte auf {0} nicht erreicht werden.".format(robot_ip))
-            motion_proxy.setCollisionProtectionEnabled("Arms", True)
-            motion_proxy.stiffnessInterpolation(
-                JOINTS + ["LElbowYaw", "RElbowYaw"], 1.0, 0.5
-            )
+                bg_movement.setEnabled(False)
+                if not posture.goToPosture("StandInit", 1.0):
+                    raise RuntimeError(
+                        "StandInit konnte auf {0} nicht erreicht werden.".format(robot_ip)
+                    )
+                motion_proxy.setCollisionProtectionEnabled("Arms", True)
+                motion_proxy.stiffnessInterpolation(
+                    JOINTS + ["LElbowYaw", "RElbowYaw"], 1.0, 0.5
+                )
 
-            # ElbowYaw einmal auf 0: Ellbogen beugt dann in der Frontalebene
-            motion_proxy.angleInterpolation(
-                ["LElbowYaw", "RElbowYaw"], [0.0, 0.0], 1.0, True
+                # ElbowYaw einmal auf 0: Ellbogen beugt dann in der Frontalebene
+                motion_proxy.angleInterpolation(
+                    ["LElbowYaw", "RElbowYaw"], [0.0, 0.0], 1.0, True
+                )
+                start_angles = dict(zip(JOINTS, motion_proxy.getAngles(JOINTS, True)))
+                frames = [dict(frame) for frame in source_frames]
+                rate_limit(frames, start_angles, frame_times)
+                robot["angle_lists"] = [
+                    [frame[joint] for frame in frames] for joint in JOINTS
+                ]
+            except Exception as error:
+                preparation_failures.append((robot_ip, str(error)))
+
+        preparation_threads = [
+            threading.Thread(target=prepare_robot, args=(robot_ip,))
+            for robot_ip in robot_ips
+        ]
+        for thread in preparation_threads:
+            thread.start()
+        for thread in preparation_threads:
+            thread.join()
+
+        if preparation_failures:
+            raise RuntimeError(
+                "Vorbereitung der NAOs fehlgeschlagen: {0}".format(preparation_failures)
             )
-            start_angles = dict(zip(JOINTS, motion_proxy.getAngles(JOINTS, True)))
-            frames = [dict(frame) for frame in source_frames]
-            rate_limit(frames, start_angles, times)
-            robot["angle_lists"] = [
-                [frame[joint] for frame in frames] for joint in JOINTS
-            ]
 
         start_gate = threading.Event()
         failures = []

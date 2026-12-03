@@ -30,7 +30,7 @@ from naoqi import ALProxy
 # ============================================================
 # KONFIGURATION
 # ============================================================
-PLAYBACK_ROBOT_IPS = ["127.0.0.1"]
+PLAYBACK_ROBOT_IPS = ["192.168.200.62", "192.168.200.59", "192.168.200.66"]
 PORT = 9559
 
 FRAME_TORSO = 0
@@ -277,23 +277,39 @@ def main(robot_ips=None):
         raise RuntimeError("Die Playback-NAO-IP-Liste enthaelt doppelte Eintraege.")
 
     robots = []
+    preparation_failures = []
     try:
-        for robot_ip in robot_ips:
-            motion = ALProxy("ALMotion", robot_ip, PORT)
-            posture = ALProxy("ALRobotPosture", robot_ip, PORT)
-            motion.wakeUp()
-            motion.setStiffnesses("Arms", ARM_STIFFNESS)
-            robots.append((robot_ip, motion, posture))
+        def prepare_robot(robot_ip):
+            try:
+                motion = ALProxy("ALMotion", robot_ip, PORT)
+                posture = ALProxy("ALRobotPosture", robot_ip, PORT)
+                robots.append((robot_ip, motion, posture))
+                motion.wakeUp()
+                motion.setStiffnesses("Arms", ARM_STIFFNESS)
+                time.sleep(STIFFNESS_RAMP_SECONDS)
 
-        time.sleep(STIFFNESS_RAMP_SECONDS)
+                if not posture.goToPosture("StandInit", 0.5):
+                    raise RuntimeError(
+                        "StandInit konnte auf {0} nicht erreicht werden.".format(robot_ip)
+                    )
+                motion.setCollisionProtectionEnabled("Arms", USE_COLLISION_PROTECTION)
+                motion.wbEnable(False)
+            except Exception as error:
+                preparation_failures.append((robot_ip, str(error)))
 
-        for robot_ip, motion, posture in robots:
-            if not posture.goToPosture("StandInit", 0.5):
-                raise RuntimeError(
-                    "StandInit konnte auf {0} nicht erreicht werden.".format(robot_ip)
-                )
-            motion.setCollisionProtectionEnabled("Arms", USE_COLLISION_PROTECTION)
-            motion.wbEnable(False)
+        preparation_threads = [
+            threading.Thread(target=prepare_robot, args=(robot_ip,))
+            for robot_ip in robot_ips
+        ]
+        for thread in preparation_threads:
+            thread.start()
+        for thread in preparation_threads:
+            thread.join()
+
+        if preparation_failures:
+            raise RuntimeError(
+                "Vorbereitung der NAOs fehlgeschlagen: {0}".format(preparation_failures)
+            )
 
         start_gate = threading.Event()
         failures = []
