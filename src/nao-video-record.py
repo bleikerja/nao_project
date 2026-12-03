@@ -9,7 +9,7 @@ import time
 
 import paramiko
 import naoqi
-#from naoqi import ALProxy
+from naoqi import ALProxy
 
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -18,7 +18,7 @@ GENERATED_DIR = os.path.join(PROJECT_DIR, "generated")
 THREED_DIR = os.path.join(SCRIPT_DIR, "3D")
 REMOTE_RECORDING_DIR = "/home/nao/recordings"
 
-ROBOT_IP = "192.168.200.74"
+ROBOT_IP = "192.168.200.62"
 PORT = 9559
 SSH_PORT = int(os.environ.get("NAO_SSH_PORT", "22"))
 ROBOT_USER = os.environ.get("NAO_USER", "nao")
@@ -214,7 +214,7 @@ def record_video(video_recorder, duration):
     finally:
         recording_info = video_recorder.stopRecording()
 
-    remote_path = recording_info[0]
+    remote_path = recording_info[1]
     if not remote_path.lower().endswith(".avi"):
         remote_path += ".avi"
 
@@ -261,12 +261,12 @@ def run_session():
 
         tts.setLanguage("English")
         speech.setLanguage("English")
-        answer = ask_choice(
-            tts, speech, memory, "Would you like me to start a video?", ["yes", "no"]
-        )
-        if answer != "yes":
-            tts.say("Okay. I will not start a video.")
-            return 0
+        # answer = ask_choice(
+        #     tts, speech, memory, "Would you like me to start a video?", ["yes", "no"]
+        # )
+        # if answer != "yes":
+        #     tts.say("Okay. I will not start a video.")
+        #     return 0
 
         video_device = ALProxy("ALVideoDevice", ROBOT_IP, PORT)
         camera_handle = video_device.subscribeCamera(
@@ -312,17 +312,17 @@ def run_session():
         video_device.unsubscribe(camera_handle)
         camera_handle = None
         tts.say("Your whole body fits in the frame. I am ready to record.")
-        duration_words = list(DURATIONS.keys())
-        duration_answer = ask_choice(
-            tts, speech, memory,
-            "How long should I record? Say ten seconds, twenty seconds, thirty seconds, or sixty seconds.",
-            duration_words,
-        )
-        if duration_answer not in DURATIONS:
-            tts.say("I did not hear a supported recording time. I will cancel.")
-            return 0
+        # duration_words = list(DURATIONS.keys())
+        # duration_answer = ask_choice(
+        #     tts, speech, memory,
+        #     "How long should I record? Say ten seconds, twenty seconds, thirty seconds, or sixty seconds.",
+        #     duration_words,
+        # )
+        # if duration_answer not in DURATIONS:
+        #     tts.say("I did not hear a supported recording time. I will cancel.")
+        #     return 0
 
-        duration = DURATIONS[duration_answer]
+        duration = 10
         tts.say("Recording for {0} seconds. Please begin your movement now.".format(duration))
         video_recorder = ALProxy("ALVideoRecorder", ROBOT_IP, PORT)
         video_path = record_video(video_recorder, duration)
@@ -334,6 +334,7 @@ def run_session():
             "The analysis is ready. Would you like me to copy the movement?",
             ["yes", "no"],
         )
+        answer = "yes"
         if answer == "yes":
             run_playback(tts)
         else:
