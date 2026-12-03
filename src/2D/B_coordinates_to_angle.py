@@ -1,7 +1,14 @@
 import csv
 import json
 import math
+import os
 import numpy as np
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
+COORDINATE_FILE = os.path.join(PROJECT_DIR, "generated", "roboter_bewegungsdaten.csv")
+ANGLE_LIMITS_FILE = os.path.join(os.path.dirname(SCRIPT_DIR), "nao_angle_limits.json")
+OUTPUT_FILE = os.path.join(PROJECT_DIR, "generated", "nao_angles.csv")
 
 coordinate_map = {
     "LShoulderRoll": ["L_Shoulder", "L_Elbow"],
@@ -75,9 +82,10 @@ def change_angles_for_nao(row, limits):
         row[j] = min(max(row[j], limits[j][0]), limits[j][1])
 
 def coordinates_to_angle():
-    with open('../../generated/roboter_bewegungsdaten.csv', 'r', encoding='utf-8', newline='') as file:
+    angles[:] = []
+    with open(COORDINATE_FILE, 'r', encoding='utf-8', newline='') as file:
         reader = csv.DictReader(file)
-        with open("../nao_angle_limits.json", 'r') as limits_file:
+        with open(ANGLE_LIMITS_FILE, 'r') as limits_file:
             limits = json.load(limits_file)
         for row in reader:
             angles_row = {}
@@ -94,8 +102,14 @@ def coordinates_to_angle():
                 angles_row[key] = angle
             change_angles_for_nao(angles_row, limits)
             angles.append(angles_row)
-        with open("../../generated/nao_angles.csv", mode='w', newline='') as new_file:
-            writer = csv.DictWriter(new_file, fieldnames=angles[0].keys())
-            writer.writeheader()
-            writer.writerows(angles)
+    if not angles:
+        raise RuntimeError("Die Koordinaten-Datei enthält keine Frames.")
+    with open(OUTPUT_FILE, mode='w', newline='') as new_file:
+        writer = csv.DictWriter(new_file, fieldnames=angles[0].keys())
+        writer.writeheader()
+        writer.writerows(angles)
     print("converted coordinates to angles")
+
+
+if __name__ == "__main__":
+    coordinates_to_angle()

@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
 import csv
+import os
+import threading
 
 from naoqi import ALProxy  # Benötigt die NAOqi SDK (Python 2.7 Umgebung)
 
-# --- Senden an den Choregraphe-Simulator ---
-IP = "127.0.0.1"  # Localhost für den Simulator
-PORT = 63984      # Port des virtuellen Roboters in Choregraphe
+# Playback-NAOs: dieselben Winkel werden parallel an alle Adressen gesendet.
+PLAYBACK_ROBOT_IPS = ["127.0.0.1"]
+PORT = 9559
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
+ANGLE_FILE = os.path.join(PROJECT_DIR, "generated", "nao_angles.csv")
 
 # --- Timing ---
 FRAME_DURATION = 0.1    # Sekunden pro Frame
@@ -32,36 +37,85 @@ def rate_limit(frames, start, times):
 
 
 def make_moves():
-    motion_proxy = ALProxy("ALMotion", IP, PORT)
-    bg_movement = ALProxy("ALBackgroundMovement", IP, PORT)
-    posture = ALProxy("ALRobotPosture", IP, PORT)
+    if not PLAYBACK_ROBOT_IPS:
+        raise RuntimeError("Mindestens eine Playback-NAO-IP muss eingetragen sein.")
+    if len(set(PLAYBACK_ROBOT_IPS)) != len(PLAYBACK_ROBOT_IPS):
+        raise RuntimeError("Die Playback-NAO-IP-Liste enthält doppelte Einträge.")
 
-    bg_movement.setEnabled(False)
-    posture.goToPosture("StandInit", 1.0)
-    motion_proxy.setCollisionProtectionEnabled("Arms", True)
-    motion_proxy.stiffnessInterpolation(JOINTS + ["LElbowYaw", "RElbowYaw"], 1.0, 0.5)
+    source_frames = []
+    for row in read_frames(ANGLE_FILE):
+        source_frames.append(dict((joint, row[joint]) for joint in JOINTS))
+    if not source_frames:
+        raise RuntimeError("Die Winkeldatei enthält keine Bewegungs-Frames.")
 
-    # ElbowYaw einmal auf 0: Ellbogen beugt dann in der Frontalebene
-    motion_proxy.angleInterpolation(["LElbowYaw", "RElbowYaw"], [0.0, 0.0], 1.0, True)
+    times = [START_DELAY + i * FRAME_DURATION for i in range(len(source_frames))]
+    robots = []
+    try:
+        for robot_ip in PLAYBACK_ROBOT_IPS:
+            motion_proxy = ALProxy("ALMotion", robot_ip, PORT)
+            bg_movement = ALProxy("ALBackgroundMovement", robot_ip, PORT)
+            posture = ALProxy("ALRobotPosture", robot_ip, PORT)
+            robot = {
+                "ip": robot_ip,
+                "motion": motion_proxy,
+                "background": bg_movement,
+            }
+            robots.append(robot)
 
-    start_angles = dict(zip(JOINTS, motion_proxy.getAngles(JOINTS, True)))
+            bg_movement.setEnabled(False)
+            if not posture.goToPosture("StandInit", 1.0):
+                raise RuntimeError("StandInit konnte auf {0} nicht erreicht werden.".format(robot_ip))
+            motion_proxy.setCollisionProtectionEnabled("Arms", True)
+            motion_proxy.stiffnessInterpolation(
+                JOINTS + ["LElbowYaw", "RElbowYaw"], 1.0, 0.5
+            )
 
-    frames = []
-    for row in read_frames('../../generated/nao_angles.csv'):
-        frame = dict((j, row[j]) for j in JOINTS)
-        frames.append(frame)
+            # ElbowYaw einmal auf 0: Ellbogen beugt dann in der Frontalebene
+            motion_proxy.angleInterpolation(
+                ["LElbowYaw", "RElbowYaw"], [0.0, 0.0], 1.0, True
+            )
+            start_angles = dict(zip(JOINTS, motion_proxy.getAngles(JOINTS, True)))
+            frames = [dict(frame) for frame in source_frames]
+            rate_limit(frames, start_angles, times)
+            robot["angle_lists"] = [
+                [frame[joint] for frame in frames] for joint in JOINTS
+            ]
 
-    times = [START_DELAY + i * FRAME_DURATION for i in range(len(frames))]
-    rate_limit(frames, start_angles, times)
+        start_gate = threading.Event()
+        failures = []
 
-    # Gesamte Bewegung auf einmal schicken: NAOqi interpoliert glatt zwischen den Frames
-    angle_lists = [[frame[j] for frame in frames] for j in JOINTS]
-    time_lists = [times] * len(JOINTS)
-    print("sending " + str(len(frames)) + " frames ...")
-    motion_proxy.angleInterpolation(JOINTS, angle_lists, time_lists, True)
-    print("done")
+        def play_on_robot(robot):
+            start_gate.wait()
+            try:
+                robot["motion"].angleInterpolation(
+                    JOINTS, robot["angle_lists"], [times] * len(JOINTS), True
+                )
+            except Exception as error:
+                failures.append((robot["ip"], str(error)))
 
-    bg_movement.setEnabled(True)
+        threads = [
+            threading.Thread(target=play_on_robot, args=(robot,))
+            for robot in robots
+        ]
+        for thread in threads:
+            thread.start()
+        start_gate.set()
+        for thread in threads:
+            thread.join()
+
+        if failures:
+            raise RuntimeError("Playback fehlgeschlagen: {0}".format(failures))
+        print("Bewegung auf allen NAOs beendet.")
+    finally:
+        for robot in robots:
+            try:
+                robot["background"].setEnabled(True)
+            except Exception as error:
+                print(
+                    "Hintergrundbewegung auf {0} konnte nicht aktiviert werden: {1}".format(
+                        robot["ip"], error
+                    )
+                )
 
 if __name__ == "__main__":
     make_moves()

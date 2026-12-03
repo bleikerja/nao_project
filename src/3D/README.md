@@ -28,6 +28,21 @@ Ausführung mit Python 2.7/NAOqi. Tragen Sie vor dem Start alle Playback-NAOs in
 python 3_nao_make_moves.py
 ```
 
+Der vollständige Aufnahmeablauf mit derselben 3D-Pipeline lässt sich aus dem Projektordner so starten:
+
+```powershell
+$env:NAO_PYTHON3 = "$PWD\.venv314\Scripts\python.exe"
+& .\venv27\Scripts\python.exe .\src\3D\nao-video-record.py
+```
+
+Für ein bereits aufgenommenes Video bleibt die separate Verarbeitung möglich:
+
+```powershell
+$env:NAO_VIDEO_PATH = 'C:\Pfad\zum\video.avi'
+& .\.venv314\Scripts\python.exe .\src\3D\1_detect_points.py
+& .\.venv314\Scripts\python.exe .\src\3D\2_coordinates_to_nao_joints.py
+```
+
 Vor dem echten Roboterlauf:
 
 1. mit Choregraphe oder angehobenen Roboterfüßen testen;

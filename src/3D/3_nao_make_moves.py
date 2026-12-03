@@ -29,7 +29,7 @@ from naoqi import ALProxy
 # ============================================================
 # KONFIGURATION
 # ============================================================
-PLAYBACK_ROBOT_IPS = ["192.168.200.74"]
+PLAYBACK_ROBOT_IPS = ["127.0.0.1"]
 PORT = 9559
 
 FRAME_TORSO = 0

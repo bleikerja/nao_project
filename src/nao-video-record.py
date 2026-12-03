@@ -8,13 +8,13 @@ import tempfile
 import time
 
 import paramiko
-import naoqi
-#from naoqi import ALProxy
+from naoqi import ALProxy
 
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(SCRIPT_DIR)
 GENERATED_DIR = os.path.join(PROJECT_DIR, "generated")
+TWOD_DIR = os.path.join(SCRIPT_DIR, "2D")
 THREED_DIR = os.path.join(SCRIPT_DIR, "3D")
 REMOTE_RECORDING_DIR = "/home/nao/recordings"
 
@@ -226,28 +226,48 @@ def record_video(video_recorder, duration):
     return local_path
 
 
-def run_processing(video_path):
+def run_processing(video_path, pipeline="3d"):
     environment = os.environ.copy()
-    environment["NAO_VIDEO_PATH"] = video_path
-    detector = os.path.join(THREED_DIR, "1_detect_points.py")
-    converter = os.path.join(THREED_DIR, "2_coordinates_to_nao_joints.py")
     command = python3_command()
-    subprocess.check_call(command + [detector], cwd=THREED_DIR, env=environment)
-    subprocess.check_call(command + [converter], cwd=THREED_DIR, env=environment)
+    if pipeline == "3d":
+        environment["NAO_VIDEO_PATH"] = video_path
+        detector = os.path.join(THREED_DIR, "1_detect_points.py")
+        converter = os.path.join(THREED_DIR, "2_coordinates_to_nao_joints.py")
+        subprocess.check_call(command + [detector], cwd=THREED_DIR, env=environment)
+        subprocess.check_call(command + [converter], cwd=THREED_DIR, env=environment)
+    elif pipeline == "2d":
+        detector = os.path.join(TWOD_DIR, "A_detect_points.py")
+        converter = os.path.join(TWOD_DIR, "B_coordinates_to_angle.py")
+        subprocess.check_call(
+            command + [detector, video_path], cwd=TWOD_DIR, env=environment
+        )
+        subprocess.check_call(command + [converter], cwd=TWOD_DIR, env=environment)
+    else:
+        raise ValueError("Unknown video processing pipeline: " + pipeline)
 
 
-def run_playback(tts):
-    player = os.path.join(THREED_DIR, "3_nao_make_moves.py")
+def run_playback(tts, pipeline="3d"):
+    if pipeline == "3d":
+        player_dir = THREED_DIR
+        player = os.path.join(THREED_DIR, "3_nao_make_moves.py")
+    elif pipeline == "2d":
+        player_dir = TWOD_DIR
+        player = os.path.join(TWOD_DIR, "C_nao_make_moves.py")
+    else:
+        raise ValueError("Unknown video processing pipeline: " + pipeline)
     process = subprocess.Popen(
-        [sys.executable, player], stdin=subprocess.PIPE
+        [sys.executable, player], stdin=subprocess.PIPE, cwd=player_dir
     )
-    unused_output, unused_error = process.communicate("ja\n")
+    if pipeline == "3d":
+        unused_output, unused_error = process.communicate("ja\n")
+    else:
+        unused_output, unused_error = process.communicate()
     if process.returncode != 0:
         raise RuntimeError("NAO movement playback failed.")
     tts.say("The movement is finished.")
 
 
-def run_session():
+def run_session(pipeline="3d"):
     tts = None
     speech = None
     camera_handle = None
@@ -327,7 +347,7 @@ def run_session():
         video_recorder = ALProxy("ALVideoRecorder", ROBOT_IP, PORT)
         video_path = record_video(video_recorder, duration)
         tts.say("The video is on the computer. I am analyzing the movement now.")
-        run_processing(video_path)
+        run_processing(video_path, pipeline)
 
         answer = ask_choice(
             tts, speech, memory,
@@ -335,7 +355,7 @@ def run_session():
             ["yes", "no"],
         )
         if answer == "yes":
-            run_playback(tts)
+            run_playback(tts, pipeline)
         else:
             tts.say("The movement is ready, but I will not play it now.")
         return 0
