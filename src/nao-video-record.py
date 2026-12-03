@@ -406,4 +406,4 @@ def run_session(pipeline="3d"):
 
 
 if __name__ == "__main__":
-    sys.exit(run_session("2d"))
+    sys.exit(run_session())
