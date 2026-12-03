@@ -11,6 +11,7 @@ COORDINATOR_PATH = os.path.join(PROJECT_DIR, "src", "nao-video-record.py")
 THREED_ENTRY_PATH = os.path.join(PROJECT_DIR, "src", "3D", "nao-video-record.py")
 TWOD_ENTRY_PATH = os.path.join(PROJECT_DIR, "src", "2D", "nao-video-record.py")
 TWOD_PLAYER_PATH = os.path.join(PROJECT_DIR, "src", "2D", "C_nao_make_moves.py")
+THREED_PLAYER_PATH = os.path.join(PROJECT_DIR, "src", "3D", "3_nao_make_moves.py")
 
 
 def load_coordinator():
@@ -38,6 +39,16 @@ def load_2d_player():
     naoqi_stub = types.ModuleType("naoqi")
     naoqi_stub.ALProxy = mock.Mock()
     spec = importlib.util.spec_from_file_location("nao_2d_player_test", TWOD_PLAYER_PATH)
+    player = importlib.util.module_from_spec(spec)
+    with mock.patch.dict(sys.modules, {"naoqi": naoqi_stub}):
+        spec.loader.exec_module(player)
+    return player
+
+
+def load_3d_player():
+    naoqi_stub = types.ModuleType("naoqi")
+    naoqi_stub.ALProxy = mock.Mock()
+    spec = importlib.util.spec_from_file_location("nao_3d_player_test", THREED_PLAYER_PATH)
     player = importlib.util.module_from_spec(spec)
     with mock.patch.dict(sys.modules, {"naoqi": naoqi_stub}):
         spec.loader.exec_module(player)
@@ -93,6 +104,54 @@ class ProcessingPipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.coordinator.run_processing("unused.avi", "other")
         self.check_call_mock.assert_not_called()
+
+    def test_recording_robot_is_selected_by_one_based_list_position(self):
+        self.assertEqual(
+            self.coordinator.recording_robot_ip(["nao-a", "nao-b"], 2),
+            "nao-b",
+        )
+        with self.assertRaises(RuntimeError):
+            self.coordinator.recording_robot_ip(["nao-a", "nao-b"], 3)
+
+    def test_playback_launch_receives_coordinator_robot_list(self):
+        self.coordinator.ROBOT_IPS = ["nao-a", "nao-b"]
+        process = mock.Mock(returncode=0)
+        process.communicate.return_value = (None, None)
+        with mock.patch.object(self.coordinator.subprocess, "Popen", return_value=process) as popen:
+            self.coordinator.run_playback(mock.Mock(), "3d")
+
+        command = popen.call_args[0][0]
+        self.assertEqual(command[-2:], ["--robot-ips", "nao-a,nao-b"])
+
+    def test_2d_playback_launch_receives_coordinator_robot_list(self):
+        self.coordinator.ROBOT_IPS = ["nao-a", "nao-b"]
+        process = mock.Mock(returncode=0)
+        process.communicate.return_value = (None, None)
+        with mock.patch.object(self.coordinator.subprocess, "Popen", return_value=process) as popen:
+            self.coordinator.run_playback(mock.Mock(), "2d")
+
+        command = popen.call_args[0][0]
+        self.assertEqual(command[-2:], ["--robot-ips", "nao-a,nao-b"])
+
+    def test_playback_ip_list_is_optional_for_standalone_player(self):
+        player = load_2d_player()
+        player.PLAYBACK_ROBOT_IPS = ["local-a", "local-b"]
+
+        self.assertEqual(player.parse_robot_ips([]), ["local-a", "local-b"])
+        self.assertEqual(
+            player.parse_robot_ips(["--robot-ips", "coordinator-a, coordinator-b"]),
+            ["coordinator-a", "coordinator-b"],
+        )
+
+    def test_3d_player_uses_local_ips_without_override(self):
+        player = load_3d_player()
+        player.PLAYBACK_ROBOT_IPS = ["local-a"]
+
+        self.assertEqual(player.parse_robot_ips([]), ["local-a"])
+        self.assertEqual(
+            player.parse_robot_ips(["--robot-ips", "coordinator-a,coordinator-b"]),
+            ["coordinator-a", "coordinator-b"],
+        )
 
     def test_3d_entry_selects_3d_pipeline(self):
         entry = load_entry(THREED_ENTRY_PATH, "nao_video_record_3d_entry")

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
+import argparse
 import csv
 import os
+import sys
 import threading
 
 from naoqi import ALProxy  # Benötigt die NAOqi SDK (Python 2.7 Umgebung)
@@ -21,6 +23,21 @@ JOINT_NAMES = ["ShoulderPitch", "ShoulderRoll", "ElbowRoll"]
 JOINTS = (["L" + j for j in JOINT_NAMES] + ["R" + j for j in JOINT_NAMES])
 
 
+def parse_robot_ips(arguments):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--robot-ips", help="Kommagetrennte Playback-NAO-IPs")
+    options = parser.parse_args(arguments)
+    if options.robot_ips is None:
+        robot_ips = list(PLAYBACK_ROBOT_IPS)
+    else:
+        robot_ips = [ip.strip() for ip in options.robot_ips.split(",")]
+    if not robot_ips or any(not ip for ip in robot_ips):
+        raise RuntimeError("Mindestens eine gueltige Playback-NAO-IP ist erforderlich.")
+    if len(set(robot_ips)) != len(robot_ips):
+        raise RuntimeError("Die Playback-NAO-IP-Liste enthaelt doppelte Eintraege.")
+    return robot_ips
+
+
 def read_frames(path):
     with open(path, 'r') as f:
         return [dict((k, float(v)) for k, v in row.items()) for row in csv.DictReader(f)]
@@ -36,10 +53,12 @@ def rate_limit(frames, start, times):
         previous, previous_time = frame, t
 
 
-def make_moves():
-    if not PLAYBACK_ROBOT_IPS:
+def make_moves(robot_ips=None):
+    if robot_ips is None:
+        robot_ips = PLAYBACK_ROBOT_IPS
+    if not robot_ips:
         raise RuntimeError("Mindestens eine Playback-NAO-IP muss eingetragen sein.")
-    if len(set(PLAYBACK_ROBOT_IPS)) != len(PLAYBACK_ROBOT_IPS):
+    if len(set(robot_ips)) != len(robot_ips):
         raise RuntimeError("Die Playback-NAO-IP-Liste enthält doppelte Einträge.")
 
     source_frames = []
@@ -51,7 +70,7 @@ def make_moves():
     times = [START_DELAY + i * FRAME_DURATION for i in range(len(source_frames))]
     robots = []
     try:
-        for robot_ip in PLAYBACK_ROBOT_IPS:
+        for robot_ip in robot_ips:
             motion_proxy = ALProxy("ALMotion", robot_ip, PORT)
             bg_movement = ALProxy("ALBackgroundMovement", robot_ip, PORT)
             posture = ALProxy("ALRobotPosture", robot_ip, PORT)
@@ -118,4 +137,4 @@ def make_moves():
                 )
 
 if __name__ == "__main__":
-    make_moves()
+    make_moves(parse_robot_ips(sys.argv[1:]))

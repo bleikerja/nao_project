@@ -18,12 +18,36 @@ TWOD_DIR = os.path.join(SCRIPT_DIR, "2D")
 THREED_DIR = os.path.join(SCRIPT_DIR, "3D")
 REMOTE_RECORDING_DIR = "/home/nao/recordings"
 
-ROBOT_IP = "192.168.200.62"
+ROBOT_IPS = ["192.168.200.62"]
+RECORDING_ROBOT_POSITION = 1
 PORT = 9559
 SSH_PORT = int(os.environ.get("NAO_SSH_PORT", "22"))
 ROBOT_USER = os.environ.get("NAO_USER", "nao")
 ROBOT_PASS = os.environ.get("NAO_PASSWORD", "nao")
 PYTHON3 = os.environ.get("NAO_PYTHON3")
+
+
+def recording_robot_ip(robot_ips=None, position=None):
+    if robot_ips is None:
+        robot_ips = ROBOT_IPS
+    if position is None:
+        position = RECORDING_ROBOT_POSITION
+
+    ips = [ip.strip() for ip in robot_ips]
+    if not ips or any(not ip for ip in ips):
+        raise RuntimeError("Die NAO-IP-Liste muss mindestens eine gueltige IP enthalten.")
+    if len(set(ips)) != len(ips):
+        raise RuntimeError("Die NAO-IP-Liste enthaelt doppelte Eintraege.")
+    if not isinstance(position, int) or isinstance(position, bool):
+        raise RuntimeError("RECORDING_ROBOT_POSITION muss eine ganze Zahl sein.")
+    if position < 1 or position > len(ips):
+        raise RuntimeError(
+            "RECORDING_ROBOT_POSITION muss zwischen 1 und {0} liegen.".format(len(ips))
+        )
+    return ips[position - 1]
+
+
+ROBOT_IP = recording_robot_ip()
 
 CAMERA_INDEX = 0
 CAMERA_RESOLUTION = 2
@@ -255,8 +279,13 @@ def run_playback(tts, pipeline="3d"):
         player = os.path.join(TWOD_DIR, "C_nao_make_moves.py")
     else:
         raise ValueError("Unknown video processing pipeline: " + pipeline)
+    robot_ips = [ip.strip() for ip in ROBOT_IPS]
+    if not robot_ips or any(not ip for ip in robot_ips):
+        raise RuntimeError("Die NAO-IP-Liste muss mindestens eine gueltige IP enthalten.")
     process = subprocess.Popen(
-        [sys.executable, player], stdin=subprocess.PIPE, cwd=player_dir
+        [sys.executable, player, "--robot-ips", ",".join(robot_ips)],
+        stdin=subprocess.PIPE,
+        cwd=player_dir,
     )
     if pipeline == "3d":
         unused_output, unused_error = process.communicate("ja\n")
@@ -377,4 +406,4 @@ def run_session(pipeline="3d"):
 
 
 if __name__ == "__main__":
-    sys.exit(run_session())
+    sys.exit(run_session("2d"))

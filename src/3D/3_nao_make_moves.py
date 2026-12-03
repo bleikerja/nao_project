@@ -18,6 +18,7 @@ Python-2.7-kompatibel fuer klassische NAOqi-Installationen.
 """
 from __future__ import print_function
 
+import argparse
 import csv
 import math
 import os
@@ -63,6 +64,21 @@ CARTESIAN_COLUMNS = [
     "R_X", "R_Y", "R_Z", "R_WX", "R_WY", "R_WZ",
     "L_X", "L_Y", "L_Z", "L_WX", "L_WY", "L_WZ",
 ]
+
+
+def parse_robot_ips(arguments):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--robot-ips", help="Kommagetrennte Playback-NAO-IPs")
+    options = parser.parse_args(arguments)
+    if options.robot_ips is None:
+        robot_ips = list(PLAYBACK_ROBOT_IPS)
+    else:
+        robot_ips = [ip.strip() for ip in options.robot_ips.split(",")]
+    if not robot_ips or any(not ip for ip in robot_ips):
+        raise RuntimeError("Mindestens eine gueltige Playback-NAO-IP ist erforderlich.")
+    if len(set(robot_ips)) != len(robot_ips):
+        raise RuntimeError("Die Playback-NAO-IP-Liste enthaelt doppelte Eintraege.")
+    return robot_ips
 
 
 def ask_user(prompt):
@@ -213,7 +229,9 @@ def print_cartesian_diagnostics(effectors, paths):
             print("  WARNUNG: Bewegung unter 2.5 cm; visuell vermutlich kaum erkennbar.")
 
 
-def main():
+def main(robot_ips=None):
+    if robot_ips is None:
+        robot_ips = PLAYBACK_ROBOT_IPS
     script_dir = os.path.dirname(os.path.abspath(__file__))
     input_csv = os.path.abspath(
         os.path.join(script_dir, "..", "..", "generated", "nao_arm_paths.csv")
@@ -253,14 +271,14 @@ def main():
         print("Bewegung abgebrochen.")
         return
 
-    if not PLAYBACK_ROBOT_IPS:
+    if not robot_ips:
         raise RuntimeError("Es muss mindestens eine Playback-NAO-IP konfiguriert sein.")
-    if len(set(PLAYBACK_ROBOT_IPS)) != len(PLAYBACK_ROBOT_IPS):
+    if len(set(robot_ips)) != len(robot_ips):
         raise RuntimeError("Die Playback-NAO-IP-Liste enthaelt doppelte Eintraege.")
 
     robots = []
     try:
-        for robot_ip in PLAYBACK_ROBOT_IPS:
+        for robot_ip in robot_ips:
             motion = ALProxy("ALMotion", robot_ip, PORT)
             posture = ALProxy("ALRobotPosture", robot_ip, PORT)
             motion.wakeUp()
@@ -326,7 +344,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        main(parse_robot_ips(sys.argv[1:]))
     except Exception as error:
         print("FEHLER: {0}".format(error))
         sys.exit(1)

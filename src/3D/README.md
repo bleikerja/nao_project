@@ -22,13 +22,13 @@ cd src/3D
 python 2_coordinates_to_nao_joints.py
 ```
 
-Ausführung mit Python 2.7/NAOqi. Tragen Sie vor dem Start alle Playback-NAOs in `PLAYBACK_ROBOT_IPS` in `3_nao_make_moves.py` ein; Port und IP-Adressen werden nicht aus Umgebungsvariablen gelesen:
+Ausführung mit Python 2.7/NAOqi als Einzeldatei. Tragen Sie die Playback-NAOs in `PLAYBACK_ROBOT_IPS` in `3_nao_make_moves.py` ein; Port und IP-Adressen werden nicht aus Umgebungsvariablen gelesen:
 
 ```bash
 python 3_nao_make_moves.py
 ```
 
-Der vollständige Aufnahmeablauf mit derselben 3D-Pipeline lässt sich aus dem Projektordner so starten:
+Beim vollständigen Ablauf übernimmt der Player stattdessen die Roboterliste aus `ROBOT_IPS` in `src/nao-video-record.py`; `RECORDING_ROBOT_POSITION` wählt dort die Aufnahme-NAO-Position (beginnend bei 1). Den vollständigen Ablauf mit derselben 3D-Pipeline startest du aus dem Projektordner so:
 
 ```powershell
 $env:NAO_PYTHON3 = "$PWD\.venv314\Scripts\python.exe"

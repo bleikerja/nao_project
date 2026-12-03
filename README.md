@@ -29,7 +29,7 @@ Die Verarbeitung sollte auf einem PC erfolgen. Der NAO liefert das Video und erh
 
 Alle drei Aufnahme-Einstiege verwenden denselben Aufnahme-, Framing-, Download- und Sprachdialog. `src/nao-video-record.py` startet standardmäßig die 3D-Pipeline; die beiden Dateien in `src/3D` und `src/2D` wählen die jeweilige Analyse aus. Der Start-Interpreter benötigt Python 2.7 mit NAOqi und Paramiko. Die Python-3-Umgebung braucht für 3D `mediapipe`, `opencv-python` und `numpy`; das Pose-Modell muss unter `models/pose_landmarker_full.task` liegen.
 
-Für 2D werden zusätzlich `ultralytics`, `pandas`, `opencv-python` und `numpy` benötigt. Das Modell `src/yolov8n-pose.pt` und die Winkelgrenzen `src/nao_angle_limits.json` müssen vorhanden sein. Die Aufnahme-NAO-Adresse wird in `src/nao-video-record.py` bei `ROBOT_IP` und `PORT` eingetragen. Playback-Adressen werden direkt in `PLAYBACK_ROBOT_IPS` in `src/3D/3_nao_make_moves.py` bzw. `src/2D/C_nao_make_moves.py` eingetragen; alle gelisteten Roboter erhalten dieselbe Bewegung parallel.
+Für 2D werden zusätzlich `ultralytics`, `pandas`, `opencv-python` und `numpy` benötigt. Das Modell `src/yolov8n-pose.pt` und die Winkelgrenzen `src/nao_angle_limits.json` müssen vorhanden sein. Für den vollständigen Ablauf trägst du alle NAO-Adressen in `ROBOT_IPS` in `src/nao-video-record.py` ein und wählst mit `RECORDING_ROBOT_POSITION` (beginnend bei 1), welcher NAO aufnimmt. Dieselbe zentrale Liste wird dann für Playback verwendet. Startest du `src/3D/3_nao_make_moves.py` oder `src/2D/C_nao_make_moves.py` direkt, gelten stattdessen die jeweiligen lokalen `PLAYBACK_ROBOT_IPS`.
 
 Die zusätzlichen 2D-Pakete lassen sich in der verwendeten Python-3-Umgebung installieren:
 

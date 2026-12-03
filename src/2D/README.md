@@ -17,7 +17,7 @@ Die 2D-Pakete in `.venv314` installieren (im Projektordner):
 & .\.venv314\Scripts\python.exe -m pip install ultralytics pandas opencv-python numpy
 ```
 
-Trage die IP des Aufnahme-NAOs in `src/nao-video-record.py` (`ROBOT_IP`, `PORT`) und die Playback-NAOs in `C_nao_make_moves.py` (`PLAYBACK_ROBOT_IPS`, `PORT`) ein. Die Wiedergabe startet auf allen gelisteten Robotern parallel; die Startzeit kann durch Netzwerkverzögerungen leicht abweichen. Die aktuelle Playback-Konfiguration ist `127.0.0.1:9559` für einen lokalen NAOqi-Dienst/Simulator. Für echte Roboter muss dort deren erreichbare IP stehen.
+Für den vollständigen Ablauf trägst du alle NAO-Adressen in `ROBOT_IPS` in `src/nao-video-record.py` ein. Mit `RECORDING_ROBOT_POSITION` (beginnend bei 1) wählst du den NAO, der die Aufnahme macht; dieselbe zentrale Liste wird für Playback verwendet. Wenn du `C_nao_make_moves.py` direkt startest, nutzt es stattdessen seine lokale `PLAYBACK_ROBOT_IPS`-Liste. Die Wiedergabe startet auf allen gelisteten Robotern parallel; die Startzeit kann durch Netzwerkverzögerungen leicht abweichen.
 
 Aus PowerShell im Projektordner:
 
